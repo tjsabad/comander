@@ -1,6 +1,8 @@
-# Comander - VS Code npm Script Manager
+# Comander: npm script manager for VS Code
 
-Comander is a Visual Studio Code extension that enhances the Node.js developer experience by providing an intuitive interface for discovering, managing, and executing npm scripts.
+Find, organize and run the npm scripts in your workspace from the VS Code sidebar.
+
+**[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=tjsabad.comander)**
 
 ## Features
 
@@ -30,21 +32,29 @@ This extension contributes the following settings:
 
 ## Installation
 
-### From VSIX Package
+### From the Marketplace
 
-1. Download the `.vsix` file from releases
+Install [Comander](https://marketplace.visualstudio.com/items?itemName=tjsabad.comander), or run:
+
+```bash
+code --install-extension tjsabad.comander
+```
+
+### From a VSIX file
+
+1. Build the `.vsix` file (see [From source](#from-source))
 2. Open VS Code
 3. Go to Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X`)
 4. Click the `...` menu at the top of the Extensions view
 5. Select "Install from VSIX..."
-6. Choose the downloaded `.vsix` file
+6. Choose the `.vsix` file
 
-### From Source
+### From source
 
 ```bash
 # Clone the repository
-git clone https://github.com/comander/comander-vscode.git
-cd comander-vscode
+git clone https://github.com/tjsabad/comander.git
+cd comander
 
 # Install dependencies
 npm install
@@ -111,4 +121,4 @@ This will create a `comander-0.1.0.vsix` file that can be shared and installed.
 
 ## License
 
-MIT - See LICENSE file for details
+MIT. See [LICENSE](LICENSE).
