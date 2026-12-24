@@ -3,7 +3,7 @@
   "displayName": "Comander",
   "description": "Enhance your Node.js development workflow with intuitive npm script management",
   "version": "0.1.0",
-  "publisher": "comander",
+  "publisher": "tjsabad",
   "repository": {
     "type": "git",
     "url": "https://github.com/tjsabad/comander.git"
@@ -24,7 +24,7 @@
         {
           "id": "comander",
           "title": "Comander",
-          "icon": "resources/comander-icon.svg"
+          "icon": "resources/comander-activitybar.svg"
         }
       ]
     },
