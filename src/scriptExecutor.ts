@@ -1,8 +1,9 @@
 /**
- * Script Executor - executes scripts in VS Code terminals
+ * Script Executor - runs scripts as VS Code tasks, each in its own terminal
  * Requirements: 2.1, 2.2, 2.3, 2.4, 2.7, 2.8, 3.2, 3.3
  */
 
+import * as os from 'os';
 import * as vscode from 'vscode';
 import { IScriptExecutor, ScriptItem, ExecutionResult } from './types';
 import { generateScriptId } from './utils';
@@ -11,24 +12,30 @@ import { generateScriptId } from './utils';
  * Tracks execution state for a single script
  */
 interface ExecutionState {
-  terminal: vscode.Terminal;
+  execution?: vscode.TaskExecution;
   script: ScriptItem;
   startTime: number;
-  exitCode?: number;
   statusBarItem?: vscode.StatusBarItem;
 }
 
+/** Task type used to recognise our own runs in task events */
+const TASK_TYPE = 'comander';
+
 /**
- * ScriptExecutor manages terminal-based script execution
- * - Creates VS Code terminals for each script execution
+ * ScriptExecutor manages script execution
+ * - Runs each script as a VS Code task, which reports when the command itself ends
+ *   (a plain terminal only reports when it is closed)
  * - Tracks active executions to prevent concurrent runs
  * - Constructs npm commands with proper parameter formatting
- * - Captures exit codes when available
+ * - Captures exit codes
  * - Checks npm availability before first execution
  */
 export class ScriptExecutor implements IScriptExecutor {
   /** Map of scriptId to execution state */
   private activeExecutions: Map<string, ExecutionState> = new Map();
+
+  /** Runs already matched to an execute() call, so late events aren't taken for a newer run */
+  private seenExecutions = new WeakSet<vscode.TaskExecution>();
 
   /** Most recently executed script (for keyboard shortcut) */
   private mostRecentScript: ScriptItem | null = null;
@@ -69,13 +76,30 @@ export class ScriptExecutor implements IScriptExecutor {
     // Construct command with proper format (Requirements 3.2, 3.3)
     const command = this.constructCommand(script, parameters);
 
-    // Create terminal for this execution (Requirements 2.2, 2.8)
-    const terminal = vscode.window.createTerminal({
-      name: `Comander: ${script.label}`,
-      cwd: script.projectPath
-        ? vscode.workspace.workspaceFolders?.[0].uri.fsPath + '/' + script.projectPath
-        : vscode.workspace.workspaceFolders?.[0].uri.fsPath,
-    });
+    // Create a task with its own terminal for this script (Requirements 2.2, 2.8)
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    const task = new vscode.Task(
+      { type: TASK_TYPE, scriptId },
+      folder ?? vscode.TaskScope.Global,
+      script.label,
+      'Comander',
+      new vscode.ShellExecution(command, {
+        // Tasks need a folder to start in, even when none is open in VS Code
+        cwd: !folder
+          ? os.homedir()
+          : script.projectPath
+            ? folder.uri.fsPath + '/' + script.projectPath
+            : folder.uri.fsPath,
+      }),
+      []
+    );
+    task.presentationOptions = {
+      reveal: vscode.TaskRevealKind.Always,
+      panel: vscode.TaskPanelKind.Dedicated,
+      focus: true,
+      clear: true,
+      showReuseMessage: false,
+    };
 
     // Create and show status bar item (Requirement 7.8)
     const statusBarItem = vscode.window.createStatusBarItem(
@@ -87,51 +111,71 @@ export class ScriptExecutor implements IScriptExecutor {
     statusBarItem.show();
 
     // Track execution state
-    this.activeExecutions.set(scriptId, {
-      terminal,
-      script,
-      startTime,
-      statusBarItem,
-    });
+    const state: ExecutionState = { script, startTime, statusBarItem };
+    this.activeExecutions.set(scriptId, state);
 
     // Store as most recent script (Requirement 7.2)
     this.mostRecentScript = script;
 
-    // Show terminal and send command (Requirement 2.3)
-    terminal.show();
-    terminal.sendText(command);
+    const own = new WeakSet<vscode.TaskExecution>();
+    const claim = (execution: vscode.TaskExecution) => {
+      own.add(execution);
+      this.seenExecutions.add(execution);
+    };
 
-    // Listen for terminal close to capture exit code (Requirement 2.4)
-    return new Promise<ExecutionResult>((resolve) => {
-      const disposable = vscode.window.onDidCloseTerminal(
-        (closedTerminal) => {
-          if (closedTerminal === terminal) {
-            const state = this.activeExecutions.get(scriptId);
-            if (state) {
-              const duration = Date.now() - state.startTime;
-              // Try to get exit code (may not be available in all cases)
-              const exitCode = closedTerminal.exitStatus?.code ?? 0;
-
-              // Clear status bar indicator (Requirement 7.8)
-              if (state.statusBarItem) {
-                state.statusBarItem.dispose();
-              }
-
-              // Clean up
-              this.activeExecutions.delete(scriptId);
-              disposable.dispose();
-
-              resolve({
-                success: exitCode === 0,
-                exitCode,
-                duration,
-                scriptName: script.label,
-              });
-            }
+    const disposables: vscode.Disposable[] = [];
+    try {
+      // Listen before starting, so a command that ends at once isn't missed (Requirement 2.4)
+      const ended = new Promise<number>((resolve) => {
+        const isThisRun = (execution: vscode.TaskExecution) => {
+          const { type, scriptId: id } = execution.task.definition;
+          if (type !== TASK_TYPE || id !== scriptId) {
+            return false;
           }
-        }
-      );
-    });
+          // An earlier run of the same script can still send its end event now
+          if (this.seenExecutions.has(execution) && !own.has(execution)) {
+            return false;
+          }
+          claim(execution);
+          return true;
+        };
+
+        disposables.push(
+          vscode.tasks.onDidEndTaskProcess((e) => {
+            if (isThisRun(e.execution)) {
+              // No exit code means it was stopped before finishing
+              resolve(e.exitCode ?? 1);
+            }
+          }),
+          // Covers tasks whose process never started, for example a missing folder.
+          // The delay lets a real exit code arrive first.
+          vscode.tasks.onDidEndTask((e) => {
+            if (isThisRun(e.execution)) {
+              setTimeout(() => resolve(1), 500);
+            }
+          })
+        );
+      });
+
+      // Show the terminal and run the command (Requirement 2.3)
+      state.execution = await vscode.tasks.executeTask(task);
+      claim(state.execution);
+      const exitCode = await ended;
+
+      return {
+        success: exitCode === 0,
+        exitCode,
+        duration: Date.now() - startTime,
+        scriptName: script.label,
+      };
+    } finally {
+      // Clear status bar indicator (Requirement 7.8) and stop tracking this run
+      disposables.forEach((d) => d.dispose());
+      statusBarItem.dispose();
+      if (this.activeExecutions.get(scriptId) === state) {
+        this.activeExecutions.delete(scriptId);
+      }
+    }
   }
 
   /**
@@ -152,7 +196,7 @@ export class ScriptExecutor implements IScriptExecutor {
       if (state.statusBarItem) {
         state.statusBarItem.dispose();
       }
-      state.terminal.dispose();
+      state.execution?.terminate();
       this.activeExecutions.delete(scriptId);
     }
   }

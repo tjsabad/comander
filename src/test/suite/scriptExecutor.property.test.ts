@@ -42,9 +42,9 @@ describe('ScriptExecutor - Property-Based Tests', () => {
           expect(executor.isExecuting(scriptId)).to.be.false;
 
           // Simulate adding to active executions (as execute() would do)
-          const mockTerminal = {} as any;
+          const mockExecution = { terminate: () => {} } as any;
           (executor as any).activeExecutions.set(scriptId, {
-            terminal: mockTerminal,
+            execution: mockExecution,
             script,
             startTime: Date.now(),
           });
@@ -77,9 +77,9 @@ describe('ScriptExecutor - Property-Based Tests', () => {
           const scriptId = generateScriptId(script);
 
           // Add to active executions
-          const mockTerminal = { dispose: () => {} } as any;
+          const mockExecution = { terminate: () => {} } as any;
           (executor as any).activeExecutions.set(scriptId, {
-            terminal: mockTerminal,
+            execution: mockExecution,
             script,
             startTime: Date.now(),
           });
@@ -137,9 +137,9 @@ describe('ScriptExecutor - Property-Based Tests', () => {
           // Add all scripts to active executions
           for (const script of uniqueScripts) {
             const scriptId = generateScriptId(script);
-            const mockTerminal = { dispose: () => {} } as any;
+            const mockExecution = { terminate: () => {} } as any;
             (executor as any).activeExecutions.set(scriptId, {
-              terminal: mockTerminal,
+              execution: mockExecution,
               script,
               startTime: Date.now(),
             });
@@ -211,9 +211,9 @@ describe('ScriptExecutor - Property-Based Tests', () => {
 
             if (transition.action === 'add') {
               // Add to active executions
-              const mockTerminal = { dispose: () => {} } as any;
+              const mockExecution = { terminate: () => {} } as any;
               (executor as any).activeExecutions.set(scriptId, {
-                terminal: mockTerminal,
+                execution: mockExecution,
                 script: transition.script,
                 startTime: Date.now(),
               });

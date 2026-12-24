@@ -12,6 +12,7 @@ import { ScriptExecutor } from '../../scriptExecutor';
 import { BulkExecutor } from '../../bulkExecutor';
 import { SettingsManager } from '../../settingsManager';
 import { ScriptItem } from '../../types';
+import { fakeTasks, skipNpmCheck } from './fakeTasks';
 
 suite('Notification Tests', () => {
   let sandbox: sinon.SinonSandbox;
@@ -28,27 +29,17 @@ suite('Notification Tests', () => {
     let scriptExecutor: ScriptExecutor;
     let showInformationMessageStub: sinon.SinonStub;
     let showErrorMessageStub: sinon.SinonStub;
-    let createTerminalStub: sinon.SinonStub;
     let createStatusBarItemStub: sinon.SinonStub;
-    let onDidCloseTerminalStub: sinon.SinonStub;
 
     beforeEach(() => {
       scriptExecutor = new ScriptExecutor();
+      skipNpmCheck(scriptExecutor);
 
       showInformationMessageStub = sandbox.stub(
         vscode.window,
         'showInformationMessage'
       );
       showErrorMessageStub = sandbox.stub(vscode.window, 'showErrorMessage');
-
-      const mockTerminal = {
-        show: sandbox.stub(),
-        dispose: sandbox.stub(),
-        sendText: sandbox.stub(),
-        name: 'test-terminal',
-        processId: Promise.resolve(1234),
-        exitStatus: undefined,
-      };
 
       const mockStatusBarItem = {
         text: '',
@@ -57,16 +48,9 @@ suite('Notification Tests', () => {
         dispose: sandbox.stub(),
       };
 
-      createTerminalStub = sandbox
-        .stub(vscode.window, 'createTerminal')
-        .returns(mockTerminal as any);
       createStatusBarItemStub = sandbox
         .stub(vscode.window, 'createStatusBarItem')
         .returns(mockStatusBarItem as any);
-      onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
     });
 
     test('should show success notification when script completes with exit code 0', async () => {
@@ -77,15 +61,8 @@ suite('Notification Tests', () => {
         projectPath: '',
       };
 
-      // Mock terminal close event with exit code 0
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = createTerminalStub.firstCall.returnValue;
-          mockTerminal.exitStatus = { code: 0 };
-          callback(mockTerminal);
-        }, 10);
-        return { dispose: sandbox.stub() };
-      });
+      // The task ends with exit code 0
+      fakeTasks(sandbox, [0]);
 
       const result = await scriptExecutor.execute(script);
 
@@ -103,15 +80,8 @@ suite('Notification Tests', () => {
         projectPath: '',
       };
 
-      // Mock terminal close event with non-zero exit code
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = createTerminalStub.firstCall.returnValue;
-          mockTerminal.exitStatus = { code: 1 };
-          callback(mockTerminal);
-        }, 10);
-        return { dispose: sandbox.stub() };
-      });
+      // The task ends with non-zero exit code
+      fakeTasks(sandbox, [1]);
 
       const result = await scriptExecutor.execute(script);
 
@@ -129,14 +99,7 @@ suite('Notification Tests', () => {
         projectPath: '',
       };
 
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = createTerminalStub.firstCall.returnValue;
-          mockTerminal.exitStatus = { code: 0 };
-          callback(mockTerminal);
-        }, 10);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0]);
 
       const result = await scriptExecutor.execute(script);
 
@@ -152,14 +115,7 @@ suite('Notification Tests', () => {
         projectPath: '',
       };
 
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = createTerminalStub.firstCall.returnValue;
-          mockTerminal.exitStatus = { code: 127 };
-          callback(mockTerminal);
-        }, 10);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [127]);
 
       const result = await scriptExecutor.execute(script);
 
@@ -191,6 +147,7 @@ suite('Notification Tests', () => {
 
       settingsManager = new SettingsManager(mockContext);
       scriptExecutor = new ScriptExecutor();
+      skipNpmCheck(scriptExecutor);
       bulkExecutor = new BulkExecutor(scriptExecutor, settingsManager);
 
       showInformationMessageStub = sandbox.stub(
@@ -199,16 +156,6 @@ suite('Notification Tests', () => {
       );
       showErrorMessageStub = sandbox.stub(vscode.window, 'showErrorMessage');
 
-      // Mock terminal creation
-      const mockTerminal = {
-        show: sandbox.stub(),
-        dispose: sandbox.stub(),
-        sendText: sandbox.stub(),
-        name: 'test-terminal',
-        processId: Promise.resolve(1234),
-        exitStatus: undefined,
-      };
-
       const mockStatusBarItem = {
         text: '',
         tooltip: '',
@@ -216,7 +163,6 @@ suite('Notification Tests', () => {
         dispose: sandbox.stub(),
       };
 
-      sandbox.stub(vscode.window, 'createTerminal').returns(mockTerminal as any);
       sandbox
         .stub(vscode.window, 'createStatusBarItem')
         .returns(mockStatusBarItem as any);
@@ -241,21 +187,7 @@ suite('Notification Tests', () => {
       const order = [0, 1];
 
       // Mock successful executions
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const terminals = (vscode.window.createTerminal as any).getCalls();
-          for (const call of terminals) {
-            const mockTerminal = call.returnValue;
-            mockTerminal.exitStatus = { code: 0 };
-            callback(mockTerminal);
-          }
-        }, 10);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0, 0]);
 
       const result = await bulkExecutor.executeBulk(scripts, order);
 
@@ -287,21 +219,7 @@ suite('Notification Tests', () => {
 
       // Mock first script succeeds, second fails
       let callCount = 0;
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = (vscode.window.createTerminal as any).getCalls()[
-            callCount
-          ].returnValue;
-          mockTerminal.exitStatus = { code: callCount === 0 ? 0 : 1 };
-          callback(mockTerminal);
-          callCount++;
-        }, 10);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0, 1]);
 
       const result = await bulkExecutor.executeBulk(scripts, order);
 
@@ -327,10 +245,7 @@ suite('Notification Tests', () => {
       const order = [0];
 
       // Mock execution that never completes (simulates timeout)
-      sandbox.stub(vscode.window, 'onDidCloseTerminal').callsFake(() => {
-        // Terminal never closes - simulates timeout
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox);
 
       // Set a very short timeout for testing
       const originalTimeout = (bulkExecutor as any).TIMEOUT_MS;
@@ -375,21 +290,7 @@ suite('Notification Tests', () => {
 
       // Mock first two succeed, third fails
       let callCount = 0;
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = (vscode.window.createTerminal as any).getCalls()[
-            callCount
-          ].returnValue;
-          mockTerminal.exitStatus = { code: callCount < 2 ? 0 : 1 };
-          callback(mockTerminal);
-          callCount++;
-        }, 10);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0, 0, 1]);
 
       const result = await bulkExecutor.executeBulk(scripts, order);
 
@@ -407,6 +308,7 @@ suite('Notification Tests', () => {
 
     beforeEach(() => {
       scriptExecutor = new ScriptExecutor();
+      skipNpmCheck(scriptExecutor);
 
       mockStatusBarItem = {
         text: '',
@@ -419,16 +321,6 @@ suite('Notification Tests', () => {
         .stub(vscode.window, 'createStatusBarItem')
         .returns(mockStatusBarItem);
 
-      const mockTerminal = {
-        show: sandbox.stub(),
-        dispose: sandbox.stub(),
-        sendText: sandbox.stub(),
-        name: 'test-terminal',
-        processId: Promise.resolve(1234),
-        exitStatus: undefined,
-      };
-
-      sandbox.stub(vscode.window, 'createTerminal').returns(mockTerminal as any);
     });
 
     test('should display script name in status bar during execution', async () => {
@@ -439,19 +331,7 @@ suite('Notification Tests', () => {
         projectPath: '',
       };
 
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = (vscode.window.createTerminal as any).firstCall
-            .returnValue;
-          mockTerminal.exitStatus = { code: 0 };
-          callback(mockTerminal);
-        }, 50);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0], 50);
 
       const executePromise = scriptExecutor.execute(script);
 
@@ -476,19 +356,7 @@ suite('Notification Tests', () => {
         id: 'custom-123',
       };
 
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = (vscode.window.createTerminal as any).firstCall
-            .returnValue;
-          mockTerminal.exitStatus = { code: 0 };
-          callback(mockTerminal);
-        }, 50);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0], 50);
 
       const executePromise = scriptExecutor.execute(script);
 
@@ -514,19 +382,7 @@ suite('Notification Tests', () => {
         projectPath: '',
       };
 
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = (vscode.window.createTerminal as any).firstCall
-            .returnValue;
-          mockTerminal.exitStatus = { code: 0 };
-          callback(mockTerminal);
-        }, 20);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0], 20);
 
       await scriptExecutor.execute(script);
 
@@ -542,19 +398,7 @@ suite('Notification Tests', () => {
         projectPath: '',
       };
 
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const mockTerminal = (vscode.window.createTerminal as any).firstCall
-            .returnValue;
-          mockTerminal.exitStatus = { code: 1 };
-          callback(mockTerminal);
-        }, 20);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [1], 20);
 
       await scriptExecutor.execute(script);
 
@@ -587,21 +431,7 @@ suite('Notification Tests', () => {
       createStatusBarItemStub.onFirstCall().returns(mockStatusBarItem);
       createStatusBarItemStub.onSecondCall().returns(mockStatusBarItem2);
 
-      const onDidCloseTerminalStub = sandbox.stub(
-        vscode.window,
-        'onDidCloseTerminal'
-      );
-      onDidCloseTerminalStub.callsFake((callback) => {
-        setTimeout(() => {
-          const terminals = (vscode.window.createTerminal as any).getCalls();
-          for (const call of terminals) {
-            const mockTerminal = call.returnValue;
-            mockTerminal.exitStatus = { code: 0 };
-            callback(mockTerminal);
-          }
-        }, 50);
-        return { dispose: sandbox.stub() };
-      });
+      fakeTasks(sandbox, [0, 0], 50);
 
       const execute1 = scriptExecutor.execute(script1);
       const execute2 = scriptExecutor.execute(script2);

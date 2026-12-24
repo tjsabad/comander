@@ -16,6 +16,9 @@ import { SettingsManager } from './settingsManager';
 import { generateScriptId, validateSequenceName } from './utils';
 
 export class BulkExecutor implements IBulkExecutor {
+  /** How long one script may run before the bulk run stops (Requirement 6.7) */
+  private readonly TIMEOUT_MS = 300000;
+
   constructor(
     private readonly scriptExecutor: ScriptExecutor,
     private readonly settingsManager: SettingsManager
@@ -36,14 +39,15 @@ export class BulkExecutor implements IBulkExecutor {
     for (let i = 0; i < order.length; i++) {
       const scriptIndex = order[i];
       const script = scripts[scriptIndex];
+      let timer: NodeJS.Timeout | undefined;
 
       try {
         // Execute script with 300-second timeout (Requirement 6.7)
         const executionPromise = this.scriptExecutor.execute(script);
         const timeoutPromise = new Promise<never>((_, reject) => {
-          setTimeout(() => {
+          timer = setTimeout(() => {
             reject(new Error('TIMEOUT'));
-          }, 300000); // 300 seconds
+          }, this.TIMEOUT_MS);
         });
 
         const result = await Promise.race([executionPromise, timeoutPromise]);
@@ -80,6 +84,8 @@ export class BulkExecutor implements IBulkExecutor {
         }
         // Re-throw unexpected errors
         throw error;
+      } finally {
+        clearTimeout(timer);
       }
     }
 
