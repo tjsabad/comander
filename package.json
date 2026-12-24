@@ -2,7 +2,7 @@
   "name": "comander",
   "displayName": "Comander",
   "description": "Enhance your Node.js development workflow with intuitive npm script management",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "tjsabad",
   "repository": {
     "type": "git",
@@ -205,7 +205,14 @@
                 "type": "string"
               }
             },
-            "required": ["id", "name", "command", "projectPath", "createdAt", "updatedAt"]
+            "required": [
+              "id",
+              "name",
+              "command",
+              "projectPath",
+              "createdAt",
+              "updatedAt"
+            ]
           }
         },
         "comander.bulkSequences": {
@@ -237,7 +244,13 @@
                 "type": "string"
               }
             },
-            "required": ["id", "name", "scriptIds", "order", "createdAt"]
+            "required": [
+              "id",
+              "name",
+              "scriptIds",
+              "order",
+              "createdAt"
+            ]
           }
         }
       }
