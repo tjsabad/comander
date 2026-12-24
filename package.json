@@ -2,7 +2,7 @@
   "name": "comander",
   "displayName": "Comander",
   "description": "Enhance your Node.js development workflow with intuitive npm script management",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "tjsabad",
   "icon": "resources/comander-store-icon.png",
   "repository": {
